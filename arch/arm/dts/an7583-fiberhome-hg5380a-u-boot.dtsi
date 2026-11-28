@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+
+#include "an758x-recovery-layout-u-boot.dtsi"
+
+status_led: &{/leds/led-2} {
+};
+
+#include "an758x-status-led-u-boot.dtsi"
+
+/*
+ * Board-data volumes, same set as the HG5580A: "bosa" carries the optical
+ * calibration and "ri" the base MAC, LAN MAC and PON serial.  Without them the
+ * preboot MAC read fails and every unit falls back to a random address.
+ */
+&recovery_layout {
+	bosa {
+		volume-name = "bosa";
+		volume-size = <0x40000>;
+		volume-type = "dynamic";
+		bootph-all;
+	};
+
+	ri {
+		volume-name = "ri";
+		volume-size = <0x40000>;
+		volume-type = "dynamic";
+		bootph-all;
+	};
+};
