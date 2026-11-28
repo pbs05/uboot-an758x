@@ -73,6 +73,28 @@ static int f35sqa002g_ecc_get_status(struct spinand_device *spinand, u8 status)
 }
 
 static const struct spinand_info foresee_spinand_table[] = {
+	SPINAND_INFO("F35SQB002G",
+		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x52, 0x52),
+		     NAND_MEMORG(1, 2048, 64, 64, 2048, 40, 1, 1, 1),
+		     /*
+		      * BCH8 per 512 B sector.  The 64-byte OOB holds a 2-byte
+		      * bad-block marker plus four ECC areas of 13 bytes, which is
+		      * exactly what 8-bit correction needs per sector; that is also
+		      * the correction strength of this die's on-die ECC engine.
+		      *
+		      * This used to be NAND_ECCREQ(1, 512), copied from the
+		      * F35SQA002G entry.  mtd->ecc_strength is taken from this
+		      * value, so the board reported "ECC strength: 1 bits" and
+		      * set bitflip_threshold to 1, making every corrected bitflip
+		      * look like a maximum-strength event.
+		      */
+		     NAND_ECCREQ(8, 512),
+		     SPINAND_INFO_OP_VARIANTS(&read_cache_variants,
+					      &write_cache_variants,
+					      &update_cache_variants),
+		     SPINAND_HAS_QE_BIT,
+		     SPINAND_ECCINFO(&f35sqa002g_ooblayout,
+				     f35sqa002g_ecc_get_status)),
 	SPINAND_INFO("F35SQA002G",
 		     SPINAND_ID(SPINAND_READID_METHOD_OPCODE_DUMMY, 0x72, 0x72),
 		     NAND_MEMORG(1, 2048, 64, 64, 2048, 40, 1, 1, 1),
