@@ -14,6 +14,7 @@
 #include <lwip/timeouts.h>
 #include <mapmem.h>
 #include <net.h>
+#include <net/httpd.h>
 #include <time.h>
 
 #define PROGRESS_PRINT_STEP_BYTES (10 * 1024)
@@ -180,11 +181,11 @@ static void no_response(void *arg)
 	ctx->done = FAILURE;
 }
 
-static int tftp_loop(struct udevice *udev, ulong addr, char *fname,
+static int tftp_loop(struct udevice *udev, struct netif *netif,
+		     ulong addr, char *fname,
 		     ip_addr_t srvip, uint16_t srvport)
 {
 	int blksize = CONFIG_TFTP_BLOCKSIZE;
-	struct netif *netif;
 	struct tftp_ctx ctx;
 	const char *ep;
 	err_t err;
@@ -194,10 +195,6 @@ static int tftp_loop(struct udevice *udev, ulong addr, char *fname,
 
 	if (!srvport)
 		srvport = TFTP_PORT;
-
-	netif = net_lwip_new_netif(udev);
-	if (!netif)
-		return -1;
 
 	ctx.done = NOT_DONE;
 	ctx.size = 0;
@@ -226,7 +223,7 @@ static int tftp_loop(struct udevice *udev, ulong addr, char *fname,
 	/* might return different errors, like routing problems */
 	if (err != ERR_OK) {
 		printf("tftp_get() error %d\n", err);
-		net_lwip_remove_netif(netif);
+		tftp_cleanup();
 		return -1;
 	}
 
@@ -242,8 +239,6 @@ static int tftp_loop(struct udevice *udev, ulong addr, char *fname,
 	sys_untimeout(no_response, (void *)&ctx);
 
 	tftp_cleanup();
-
-	net_lwip_remove_netif(netif);
 
 	if (ctx.done == SUCCESS) {
 		if (env_set_hex("fileaddr", addr)) {
@@ -261,6 +256,7 @@ static int tftp_loop(struct udevice *udev, ulong addr, char *fname,
 int do_tftpb(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
 	int ret = CMD_RET_SUCCESS;
+	struct netif *netif = uboot_httpd_netif();
 	bool started = false;
 	char *arg = NULL;
 	char *words[3] = { };
@@ -362,19 +358,28 @@ int do_tftpb(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 		goto out;
 	}
 
-	if (net_lwip_eth_start() < 0) {
+	/* A web console transfer shares the HTTP server's active Ethernet session. */
+	if (!netif) {
 		ret = CMD_RET_FAILURE;
-		goto out;
+		if (net_lwip_eth_start() < 0)
+			goto out;
+		started = true;
+		netif = net_lwip_new_netif(eth_get_dev());
+		if (!netif)
+			goto out;
+		ret = CMD_RET_SUCCESS;
 	}
-	started = true;
 
-	if (tftp_loop(eth_get_dev(), laddr, fname, srvip, port) < 0)
+	if (tftp_loop(eth_get_dev(), netif, laddr, fname, srvip, port) < 0)
 		ret = CMD_RET_FAILURE;
 	else
 		image_load_addr = laddr;
 out:
-	if (started)
+	if (started) {
+		if (netif)
+			net_lwip_remove_netif(netif);
 		net_lwip_eth_stop();
+	}
 	if (arg != net_boot_file_name)
 		free(arg);
 	return ret;

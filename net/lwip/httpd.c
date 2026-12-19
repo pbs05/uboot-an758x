@@ -1774,6 +1774,11 @@ static void process_job(void)
 	build_storage_catalog();
 }
 
+struct netif *uboot_httpd_netif(void)
+{
+	return http_netif;
+}
+
 bool uboot_httpd_is_running(void)
 {
 	return httpd_running;

@@ -11,6 +11,15 @@ struct netif;
 int uboot_httpd_start(bool with_dhcp);
 bool uboot_httpd_is_running(void);
 
+#if CONFIG_IS_ENABLED(CMD_HTTPD)
+struct netif *uboot_httpd_netif(void);
+#else
+static inline struct netif *uboot_httpd_netif(void)
+{
+	return NULL;
+}
+#endif
+
 #if CONFIG_IS_ENABLED(HTTPD_DHCP_SERVER)
 int uboot_httpd_dhcp_start(struct netif *netif);
 void uboot_httpd_dhcp_stop(void);
