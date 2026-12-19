@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+
+#include "an7583-fiberhome-hg5x80a.dtsi"
+
+/ {
+	model = "FiberHome HG5580A";
+	compatible = "fiberhome,hg5580a-ubi", "airoha,an7583";
+};

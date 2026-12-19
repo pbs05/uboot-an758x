@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+
+#include "an7583-fiberhome-hg5x80a-u-boot.dtsi"
