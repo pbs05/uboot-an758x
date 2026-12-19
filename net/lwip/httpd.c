@@ -92,6 +92,7 @@ struct http_storage_request {
 	u64 offset;
 	size_t size;
 	bool dynamic;
+	bool packed;
 };
 
 enum http_job_state {
@@ -834,6 +835,10 @@ static int parse_task(void)
 		    buffer_addr != flash_all_alloc_addr ||
 		    buffer_size != flash_all_alloc_size)
 			return -EINVAL;
+		if (json_text(&r, "layout", kind, sizeof(kind)) ||
+		    (strcmp(kind, "physical") && strcmp(kind, "packed")))
+			return -EINVAL;
+		storage_request.packed = !strcmp(kind, "packed");
 		job_kind = HTTP_JOB_FLASH_ALL;
 	} else if (!strcmp(op, "flash-bl2")) {
 		job_kind = HTTP_JOB_BL2;
@@ -984,7 +989,7 @@ static int run_flash_all(void)
 	struct mtd_info *mtd;
 	const u8 *uploaded;
 	u8 *block = NULL, *verify = NULL;
-	size_t offset = 0, chunk, written;
+	size_t offset = 0, source = 0, chunk, written;
 	unsigned int skipped = 0;
 	int ret = -EINVAL;
 
@@ -1017,26 +1022,58 @@ static int run_flash_all(void)
 			goto out_unmap;
 	}
 
-	/* Physical offsets match whole-chip backups, including bad-block gaps. */
-	for (offset = 0; offset < buffer_size; offset += mtd->erasesize) {
+	/* Web backups pad bad blocks with 0xff. Packed dumps omit them.
+	 * Validate the complete mapping before erasing the first boot block.
+	 */
+	for (offset = 0; source < buffer_size; offset += mtd->erasesize) {
+		if (offset >= mtd->size) {
+			ret = -ENOSPC;
+			goto out_unmap;
+		}
+		ret = mtd_block_isbad(mtd, offset);
+		if (ret < 0)
+			goto out_unmap;
+		chunk = min_t(size_t, mtd->erasesize, buffer_size - source);
+		if (ret) {
+			if (storage_request.packed)
+				continue;
+			if (memchr_inv(uploaded + source, 0xff, chunk)) {
+				puts("Image contains data at a bad block. Check the dump layout.\n");
+				ret = -EINVAL;
+				goto out_unmap;
+			}
+		}
+		source += chunk;
+		service_network();
+	}
+
+	source = 0;
+	for (offset = 0; source < buffer_size; offset += mtd->erasesize) {
 		struct erase_info erase = {
 			.mtd = mtd,
 			.addr = offset,
 			.len = mtd->erasesize,
 		};
 
+		if (offset >= mtd->size) {
+			ret = -ENOSPC;
+			goto out_unmap;
+		}
 		ret = mtd_block_isbad(mtd, offset);
 		if (ret < 0)
 			goto out_unmap;
+		chunk = min_t(size_t, mtd->erasesize, buffer_size - source);
 		if (ret > 0) {
+			if (!storage_request.packed)
+				source += chunk;
 			skipped++;
 			service_network();
 			continue;
 		}
 
-		chunk = min_t(size_t, mtd->erasesize, buffer_size - offset);
 		memset(block, 0xff, mtd->erasesize);
-		memcpy(block, uploaded + offset, chunk);
+		memcpy(block, uploaded + source, chunk);
+		source += chunk;
 		phase = "erase";
 		ret = mtd_erase(mtd, &erase);
 		if (ret)
