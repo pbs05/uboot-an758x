@@ -19,6 +19,11 @@ enum e_cpu_freq {
     cpu_freq_1100M,
     cpu_freq_1150M,
     cpu_freq_1200M,
+    /* Optional OPPs above the 1200 MHz boot frequency. */
+    cpu_freq_1250M,
+    cpu_freq_1300M,
+    cpu_freq_1350M,
+    cpu_freq_1400M,
 #endif
     cpu_freq_last
 };
